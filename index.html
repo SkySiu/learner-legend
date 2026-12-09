@@ -92,8 +92,27 @@ body {
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
+<link rel="manifest" href="index.manifest.json">
 
-	</head>
+	<script>
+// Learner Legend (tools/web_patch.py): an update the browser fetched on an
+// earlier visit takes over now, before the game starts, not one visit later
+// (the engine's service worker reloads the page with it). Otherwise ask
+// for a fresh look at the server, so the next visit has any new version.
+if ('serviceWorker' in navigator) {
+	navigator.serviceWorker.getRegistration().then(function (reg) {
+		if (!reg) {
+			return;
+		}
+		if (reg.waiting && navigator.serviceWorker.controller) {
+			reg.waiting.postMessage('update');
+		} else {
+			reg.update().catch(function () {});
+		}
+	}).catch(function () {});
+}
+</script>
+</head>
 	<body>
 		<canvas id="canvas">
 			Your browser does not support the canvas tag.
@@ -111,7 +130,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":28489260,"index.wasm":39513091},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":28491820,"index.wasm":39513091},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

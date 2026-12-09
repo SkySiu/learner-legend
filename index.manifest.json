@@ -1,0 +1,39 @@
+{
+	"background_color": "#ffc23d",
+	"display": "fullscreen",
+	"icons": [
+		{
+			"sizes": "144x144",
+			"src": "index.144x144.png",
+			"type": "image/png"
+		},
+		{
+			"sizes": "180x180",
+			"src": "index.180x180.png",
+			"type": "image/png"
+		},
+		{
+			"sizes": "512x512",
+			"src": "index.512x512.png",
+			"type": "image/png"
+		},
+		{
+			"src": "index.192x192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "index.maskable.512x512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	],
+	"name": "得意學神 Learner Legend",
+	"orientation": "landscape",
+	"start_url": "./index.html",
+	"short_name": "得意學神",
+	"scope": "./",
+	"theme_color": "#ffc23d"
+}

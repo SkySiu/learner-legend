@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>得意學神 Learner Legend</title>
+		<style>
+html, body {
+	margin: 0;
+	height: 100%;
+	background: #ffc23d;
+	color: #1c1a23;
+	font-family: system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+}
+body {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+main {
+	max-width: 34rem;
+	margin: 1.5rem;
+	padding: 1.5rem 2rem;
+	background: #fffdf6;
+	border: 0.3rem solid #1c1a23;
+	border-radius: 1.2rem;
+	text-align: center;
+}
+h1 {
+	margin: 0 0 0.6rem;
+	font-size: 1.6rem;
+}
+p {
+	margin: 0.4rem 0;
+	line-height: 1.4;
+}
+button {
+	margin-top: 1.2rem;
+	min-width: 10rem;
+	min-height: 3.2rem;
+	padding: 0.6rem 1.6rem;
+	font: inherit;
+	font-weight: bold;
+	color: #1c1a23;
+	background: #6ad35b;
+	border: 0.25rem solid #1c1a23;
+	border-radius: 0.9rem;
+}
+		</style>
+	</head>
+	<body>
+		<main>
+			<h1>暫時連不上 · no connection</h1>
+			<p>第一次開始遊戲需要上網，之後不上網也可以玩。</p>
+			<p>the game needs the internet the first time it starts. after that it plays offline too.</p>
+			<button type="button">再試一次 · try again</button>
+		</main>
+		<script>
+document.querySelector('button').addEventListener('click', function () {
+	window.location.reload();
+});
+		</script>
+	</body>
+</html>
