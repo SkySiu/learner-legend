@@ -113,17 +113,14 @@ if ('serviceWorker' in navigator) {
 }
 </script>
 <script>
-// Learner Legend (tools/web_patch.py): Google's own sign-in button over the
-// game's account screen (flow/web_google.gd asks for it; docs/api/accounts.md).
+// Learner Legend (tools/web_patch.py): Google's sign-in window for the game's
+// own "continue with Google" button (flow/web_google.gd; docs/api/accounts.md).
 (function () {
 	var GSI = 'https://accounts.google.com/gsi/client';
-	var TALL = 40;          // Google's "large" button, CSS pixels
-	var box = null;
-	var slot = null;
 	var loading = null;
-	var want = null;        // {x, y, w, h (fractions of the game's picture), client, nonce, lang}
-	var drawn = '';
-	var onToken = null;
+	var client = null;
+	var onReady = null;
+	var onCode = null;
 	var onFailed = null;
 	function load() {
 		if (!loading) {
@@ -132,7 +129,7 @@ if ('serviceWorker' in navigator) {
 				s.src = GSI;
 				s.async = true;
 				s.onload = function () {
-					if (window.google && google.accounts && google.accounts.id) { ok(); } else { no(new Error('no gsi')); }
+					if (window.google && google.accounts && google.accounts.oauth2) { ok(); } else { no(new Error('no gsi')); }
 				};
 				s.onerror = function () { no(new Error('load')); };
 				document.head.appendChild(s);
@@ -140,95 +137,57 @@ if ('serviceWorker' in navigator) {
 		}
 		return loading;
 	}
-	function make() {
-		box = document.createElement('div');
-		box.style.cssText = 'position:fixed;z-index:10;display:flex;align-items:center;justify-content:center;'
-			+ 'opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;pointer-events:none;';
-		slot = document.createElement('div');
-		slot.style.cssText = 'pointer-events:auto;transform-origin:center;';
-		box.appendChild(slot);
-		document.body.appendChild(box);
-	}
-	// the room's place on the page, and the button's size in it: a thumb's
-	// height in the game's own measure, as wide as Google lets it be
-	function fit() {
-		var c = document.getElementById('canvas').getBoundingClientRect();
-		var w = want.w * c.width;
-		var h = want.h * c.height;
-		box.style.left = (c.left + want.x * c.width) + 'px';
-		box.style.top = (c.top + want.y * c.height) + 'px';
-		box.style.width = w + 'px';
-		box.style.height = h + 'px';
-		var scale = Math.min(Math.max(h * 0.86 / TALL, 0.7), 1.6);
-		slot.style.transform = 'scale(' + scale + ')';
-		return Math.min(Math.max(w * 0.94 / scale, 200), 400);
-	}
-	function draw(width) {
-		var key = [want.client, want.nonce, want.lang, Math.round(width / 8)].join('|');
-		if (key === drawn) {
-			return;
-		}
-		drawn = key;
-		google.accounts.id.initialize({
-			client_id: want.client,
-			nonce: want.nonce,
-			callback: function (answer) {
-				if (answer && answer.credential && onToken) {
-					onToken(answer.credential);
-				}
-				var canvas = document.getElementById('canvas');
-				if (canvas) { canvas.focus(); }
-			},
-			ux_mode: 'popup',
-			auto_select: false,
-			use_fedcm_for_button: true,
-			context: 'signin',
-			itp_support: true
-		});
-		slot.innerHTML = '';
-		google.accounts.id.renderButton(slot, {
-			type: 'standard', theme: 'outline', size: 'large', text: 'continue_with',
-			shape: 'pill', logo_alignment: 'left', width: String(Math.round(width)), locale: want.lang
-		});
+	function back() {
+		var canvas = document.getElementById('canvas');
+		if (canvas) { canvas.focus(); }
 	}
 	window.llGoogle = {
-		listen: function (token, failed) {
-			onToken = token;
+		listen: function (ready, code, failed) {
+			onReady = ready;
+			onCode = code;
 			onFailed = failed;
 		},
-		show: function (x, y, w, h, client, nonce, lang) {
-			want = { x: x, y: y, w: w, h: h, client: client, nonce: nonce, lang: lang };
-			if (!box) {
-				make();
-			}
-			var width = fit();
+		// Google's script, and a code client for this ticket (its nonce as the state)
+		prepare: function (clientId, state) {
 			load().then(function () {
-				if (!want) {
-					return;
-				}
-				draw(width);
-				box.style.visibility = 'visible';
-				box.style.opacity = '1';
+				client = google.accounts.oauth2.initCodeClient({
+					client_id: clientId,
+					scope: 'openid',
+					ux_mode: 'popup',
+					select_account: true,
+					state: state,
+					callback: function (answer) {
+						back();
+						if (answer && answer.code) {
+							if (onCode) { onCode(answer.code, answer.state || ''); }
+						} else if (onFailed) {
+							onFailed(answer && answer.error === 'access_denied' ? 'closed' : 'failed');
+						}
+					},
+					error_callback: function (e) {
+						back();
+						var t = e && e.type;
+						if (onFailed) { onFailed(t === 'popup_closed' ? 'closed' : t === 'popup_failed_to_open' ? 'blocked' : 'failed'); }
+					}
+				});
+				if (onReady) { onReady(state); }
 			}, function () {
 				loading = null;
-				if (onFailed) {
-					onFailed('unavailable');
-				}
+				if (onFailed) { onFailed('unavailable'); }
 			});
 		},
-		hide: function () {
-			want = null;
-			if (box) {
-				box.style.opacity = '0';
-				box.style.visibility = 'hidden';
+		// the player's tap: Google's window
+		open: function () {
+			if (!client) {
+				return false;
 			}
+			client.requestCode();
+			return true;
+		},
+		origin: function () {
+			return window.location.origin;
 		}
 	};
-	window.addEventListener('resize', function () {
-		if (want && box) {
-			fit();
-		}
-	});
 })();
 </script>
 </head>
@@ -249,7 +208,7 @@ if ('serviceWorker' in navigator) {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":28508340,"index.wasm":39513091},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":28508244,"index.wasm":39513091},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
