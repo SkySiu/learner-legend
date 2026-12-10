@@ -5,7 +5,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1796848426|6267720';
+const CACHE_VERSION = '1796884307|33211606';
 /** @type {string} */
 const CACHE_PREFIX = 'Learner Legend-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
