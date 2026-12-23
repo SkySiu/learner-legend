@@ -95,101 +95,63 @@ body {
 <link rel="manifest" href="index.manifest.json">
 
 	<script>
-// Learner Legend (tools/web_patch.py): an update the browser fetched on an
-// earlier visit takes over now, before the game starts, not one visit later
-// (the engine's service worker reloads the page with it). Otherwise ask
-// for a fresh look at the server, so the next visit has any new version.
-if ('serviceWorker' in navigator) {
-	navigator.serviceWorker.getRegistration().then(function (reg) {
-		if (!reg) {
-			return;
+// Learner Legend (tools/web_patch.py): at every start the browser is asked to
+// look at the site for a new build, which the keeper stores behind the game
+// (the next start plays it: index.service.worker.js). If that is cut off (the
+// line, or the browser, which gives it about five minutes) it is asked again a
+// minute later, for as long as the game is open: each try goes on where the
+// last one ended. And once the game runs the keeper is asked to put its store
+// right if anything is missing from it.
+(function () {
+	if (!('serviceWorker' in navigator)) {
+		return;
+	}
+	var keeper = navigator.serviceWorker;
+	var ready = false;
+	var reg = null;
+	var again = 0;
+	function later() {
+		window.clearTimeout(again);
+		again = window.setTimeout(function () { reg.update().catch(later); }, 60000);
+	}
+	function follow(worker) {
+		var stored = false;
+		if (worker) {
+			worker.addEventListener('statechange', function () {
+				if (worker.state === 'installed') {
+					stored = true;
+					window.clearTimeout(again);
+				} else if (worker.state === 'redundant' && !stored) {
+					later();
+				}
+			});
 		}
-		if (reg.waiting && navigator.serviceWorker.controller) {
-			reg.waiting.postMessage('update');
-		} else {
-			reg.update().catch(function () {});
+	}
+	function watch(found) {
+		if (found && !reg) {
+			reg = found;
+			reg.addEventListener('updatefound', function () { follow(reg.installing); });
+			follow(reg.installing);
+		}
+	}
+	document.addEventListener('DOMContentLoaded', function () { ready = true; });
+	keeper.getRegistration().then(function (found) {
+		watch(found);
+		if (found) {
+			return found.update();
 		}
 	}).catch(function () {});
-}
-</script>
-<script>
-// Learner Legend (tools/web_patch.py): Google's sign-in window for the game's
-// own "continue with Google" button (flow/web_google.gd; docs/api/accounts.md).
-(function () {
-	var GSI = 'https://accounts.google.com/gsi/client';
-	var loading = null;
-	var client = null;
-	var onReady = null;
-	var onCode = null;
-	var onFailed = null;
-	function load() {
-		if (!loading) {
-			loading = new Promise(function (ok, no) {
-				var s = document.createElement('script');
-				s.src = GSI;
-				s.async = true;
-				s.onload = function () {
-					if (window.google && google.accounts && google.accounts.oauth2) { ok(); } else { no(new Error('no gsi')); }
-				};
-				s.onerror = function () { no(new Error('load')); };
-				document.head.appendChild(s);
-			});
-		}
-		return loading;
-	}
-	function back() {
-		var canvas = document.getElementById('canvas');
-		if (canvas) { canvas.focus(); }
-	}
-	window.llGoogle = {
-		// (the game checks this: a page and a game of different versions never meet)
-		version: 2,
-		listen: function (ready, code, failed) {
-			onReady = ready;
-			onCode = code;
-			onFailed = failed;
-		},
-		// Google's script, and a code client for this ticket (its nonce as the state)
-		prepare: function (clientId, state) {
-			load().then(function () {
-				client = google.accounts.oauth2.initCodeClient({
-					client_id: clientId,
-					scope: 'openid',
-					ux_mode: 'popup',
-					select_account: true,
-					state: state,
-					callback: function (answer) {
-						back();
-						if (answer && answer.code) {
-							if (onCode) { onCode(answer.code, answer.state || ''); }
-						} else if (onFailed) {
-							onFailed(answer && answer.error === 'access_denied' ? 'closed' : 'failed');
-						}
-					},
-					error_callback: function (e) {
-						back();
-						var t = e && e.type;
-						if (onFailed) { onFailed(t === 'popup_closed' ? 'closed' : t === 'popup_failed_to_open' ? 'blocked' : 'failed'); }
-					}
-				});
-				if (onReady) { onReady(state); }
-			}, function () {
-				loading = null;
-				if (onFailed) { onFailed('unavailable'); }
-			});
-		},
-		// the player's tap: Google's window
-		open: function () {
-			if (!client) {
-				return false;
+	var look = window.setInterval(function () {
+		// (the engine takes its loading card, #status, off the page as the game starts)
+		if (ready && !document.getElementById('status')) {
+			window.clearInterval(look);
+			if (keeper.controller) {
+				keeper.controller.postMessage('fill');
 			}
-			client.requestCode();
-			return true;
-		},
-		origin: function () {
-			return window.location.origin;
+			// (a first visit: the game has only just named its keeper)
+			keeper.getRegistration().then(watch).catch(function () {});
 		}
-	};
+	}, 2000);
 })();
 </script>
 </head>
@@ -208,9 +170,38 @@ if ('serviceWorker' in navigator) {
 			<div id="status-notice"></div>
 		</div>
 
-		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":36916324,"index.wasm":39513091},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+		window.llBuild = {"sums": {"index.pck": "e68a65095405040020e1e0b1f17c6d6b0ae4d14d3d9f6c3c110046cf070220c1", "index.letters.bin": "c6e50800069cdf09f08fa2eecaf2c3312b615f98b84a533a8f9bf2acb23f6961", "index.sound.bin": "0fac3c72162aed50cc845ca3c4367158917f964bff5d1e9d76185ff45e546b6c", "index.people.bin": "6c387c20cb470ac66efdb041a90deacffa554d6e120d5ee917c759230a104cad", "index.detail.bin": "79fd642020981bf4975a7a249fe522bfce57c95af81acbc57e0a531583037e6e", "index.roads.bin": "3cd5260a81fcd309feaf80dbb21afcd1b3a1dcaecf812eee28436b0e2dc131c7", "index.town.bin": "522b180a6feb407c39a2ae67a1e3e624a5364bfc4e3bbed94117e75ff6427a04", "index.js": "574b7fdc7931c665d92dcc5354ed0d9f2d117277ef990e7c39f9c09b62acddce", "index.wasm": "35116f68540ac41acf7d71ea457added91b5e960a9cca3e2acc72918eaf01277", "index.programs.bin": "8e3b30d6b30b4396de424c34cdb5b61067c778e147a0ce76907a792811f88e15"}, "shelves": [{"file": "index.pck", "size": 3371296, "at": 0, "long": 3371296, "sum": "e68a65095405040020e1e0b1f17c6d6b0ae4d14d3d9f6c3c110046cf070220c1", "coded": false}, {"file": "index.letters.bin", "size": 2589536, "at": 3371296, "long": 2589536, "sum": "c6e50800069cdf09f08fa2eecaf2c3312b615f98b84a533a8f9bf2acb23f6961", "coded": false}, {"file": "index.sound.bin", "size": 4522719, "at": 5960832, "long": 8614560, "sum": "0fac3c72162aed50cc845ca3c4367158917f964bff5d1e9d76185ff45e546b6c", "coded": true}, {"file": "index.people.bin", "size": 5728256, "at": 14575392, "long": 5728256, "sum": "6c387c20cb470ac66efdb041a90deacffa554d6e120d5ee917c759230a104cad", "coded": false}, {"file": "index.detail.bin", "size": 10089280, "at": 20303648, "long": 10089280, "sum": "79fd642020981bf4975a7a249fe522bfce57c95af81acbc57e0a531583037e6e", "coded": false}, {"file": "index.roads.bin", "size": 9088896, "at": 30392928, "long": 9088896, "sum": "3cd5260a81fcd309feaf80dbb21afcd1b3a1dcaecf812eee28436b0e2dc131c7", "coded": false}, {"file": "index.town.bin", "size": 7922016, "at": 39481824, "long": 7922016, "sum": "522b180a6feb407c39a2ae67a1e3e624a5364bfc4e3bbed94117e75ff6427a04", "coded": false}], "programs": "index.programs.bin"};
+		window.llSameBuild = function () {
+			try { sessionStorage.removeItem('ll-other-build'); } catch (err) { /* no storage */ }
+			const url = new URL(window.location.href);
+			if (url.searchParams.has('build')) {
+				url.searchParams.delete('build');
+				window.history.replaceState(null, '', url.href);
+			}
+		};
+		window.llOtherBuild = function (file) {
+			let tries = 0;
+			try {
+				tries = Number(sessionStorage.getItem('ll-other-build')) || 0;
+				sessionStorage.setItem('ll-other-build', String(tries + 1));
+			} catch (err) {
+				tries = 3;
+			}
+			if (tries >= 3) {
+				try { sessionStorage.removeItem('ll-other-build'); } catch (err) { /* no storage */ }
+				return Promise.reject(new Error('The game is being updated. Please try again in a few minutes.\n遊戲更新緊，請過幾分鐘再試。'));
+			}
+			console.warn('Learner Legend: ' + file + ' is of another build than this page; the page is opened again');
+			const url = new URL(window.location.href);
+			url.searchParams.set('build', String(Date.now()));
+			setTimeout(() => window.location.replace(url.href), tries * 3000);
+			return new Promise(() => {});
+		};
+		</script>
+		<script src="index.js?574b7fdc7931c665"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":47373972,"index.wasm":39513091},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
